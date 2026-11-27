@@ -44,6 +44,11 @@ Future<Widget> buildPreview(String scene) async {
     ],
     ledger: _history(),
   );
+  if (scene == 'home-locked') {
+    // Только что прошёл онбординг: счёт не пополнен, будильников нет.
+    data.alarms.clear();
+    data.ledger.clear();
+  }
   if (scene == 'low') {
     data.tariff = Tariff.hard;
   }
@@ -96,6 +101,7 @@ Future<Widget> buildPreview(String scene) async {
       onboardingPage: switch (scene) {
         'onboarding2' => 1,
         'onboarding3' => 2,
+        'onboarding4' => 3,
         _ => 0,
       },
       morningStep: step,
@@ -109,7 +115,7 @@ Future<Widget> buildPreview(String scene) async {
 List<LedgerEntry> _history() {
   var no = 0;
   final out = <LedgerEntry>[
-    LedgerEntry(no: ++no, at: DateTime(2026, 11, 2, 21, 4), kind: EntryKind.gift, amount: welcomeGift),
+    LedgerEntry(no: ++no, at: DateTime(2026, 11, 2, 21, 4), kind: EntryKind.topUp, amount: 300),
   ];
   // Ноябрь: в основном честные утра, но не всегда.
   const plan = <int, List<MorningAction>>{

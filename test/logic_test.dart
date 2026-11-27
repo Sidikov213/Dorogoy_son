@@ -27,8 +27,12 @@ Future<(AppState, _Clock, MemoryAlarmEngine, MemoryStore)> _app({DateTime? start
   final s = AppState(engine: engine, store: store, clock: clock.call, random: Random(1));
   await s.load();
   await s.completeOnboarding();
+  await s.topUp(startBalance);
   return (s, clock, engine, store);
 }
+
+/// Пополнение, с которого начинается каждый сценарий (подарка при онбординге больше нет).
+const startBalance = 300;
 
 void main() {
   group('nextOccurrence', () {
@@ -64,9 +68,9 @@ void main() {
   });
 
   group('утро', () {
-    test('подарок при онбординге', () async {
+    test('онбординг + пополнение', () async {
       final (s, _, _, _) = await _app();
-      expect(s.balance, welcomeGift);
+      expect(s.balance, startBalance);
       expect(s.data.qrSecret, startsWith('DOROGOYSON:1:'));
     });
 
@@ -81,7 +85,7 @@ void main() {
       expect(s.isDue(a.id), isTrue);
 
       await s.snooze(a.id);
-      expect(s.balance, welcomeGift - Tariff.soft.snooze);
+      expect(s.balance, startBalance - Tariff.soft.snooze);
       expect(engine.scheduled[a.id], DateTime(2026, 11, 28, 7, 40));
       expect(s.isDue(a.id), isFalse);
       final snoozed = s.alarm(a.id)!;
@@ -93,7 +97,7 @@ void main() {
       clock.t = DateTime(2026, 11, 28, 7, 40);
       engine.ring(a.id);
       await s.dismiss(a.id);
-      expect(s.balance, welcomeGift - Tariff.soft.snooze - Tariff.soft.dismiss);
+      expect(s.balance, startBalance - Tariff.soft.snooze - Tariff.soft.dismiss);
       final after = s.alarm(a.id)!;
       expect(after.inSession, isFalse);
       expect(after.nextFireAt, DateTime(2026, 11, 29, 7, 30));
@@ -108,7 +112,7 @@ void main() {
       final e = await s.wake(a.id);
       expect(e.amount, 0);
       expect(e.action, MorningAction.woke);
-      expect(s.balance, welcomeGift);
+      expect(s.balance, startBalance);
       expect(s.alarm(a.id)!.enabled, isFalse);
       expect(engine.scheduled.containsKey(a.id), isFalse);
     });
@@ -121,7 +125,7 @@ void main() {
       engine.ring(a.id);
       expect(s.canAfford(Tariff.hard.dismiss), isFalse);
       await expectLater(s.dismiss(a.id), throwsA(isA<ActionRefused>()));
-      expect(s.balance, welcomeGift);
+      expect(s.balance, startBalance);
       expect(s.isDue(a.id), isTrue);
     });
 
@@ -129,7 +133,7 @@ void main() {
       final (s, _, _, _) = await _app();
       final a = await s.addAlarm(hour: 7, minute: 0);
       await expectLater(s.snooze(a.id), throwsA(isA<ActionRefused>()));
-      expect(s.balance, welcomeGift);
+      expect(s.balance, startBalance);
     });
 
     test('прозвонил и никто не подтвердил за 30 минут — штраф как за выключение', () async {
@@ -138,14 +142,14 @@ void main() {
       // Телефон был выключен: движок не звонит, приложение открыли в 7:31.
       clock.t = DateTime(2026, 11, 28, 7, 31);
       await s.reconcile();
-      expect(s.balance, welcomeGift - Tariff.soft.dismiss);
+      expect(s.balance, startBalance - Tariff.soft.dismiss);
       expect(s.notices, hasLength(1));
       expect(s.notices.first.entry.action, MorningAction.missed);
       expect(s.alarm(a.id)!.nextFireAt, DateTime(2026, 11, 29, 7, 0));
       expect(engine.scheduled[a.id], DateTime(2026, 11, 29, 7, 0));
       // Повторная сверка не списывает второй раз.
       await s.reconcile();
-      expect(s.balance, welcomeGift - Tariff.soft.dismiss);
+      expect(s.balance, startBalance - Tariff.soft.dismiss);
     });
 
     test('в первые 30 минут прозвонивший будильник ждёт решения', () async {
@@ -154,7 +158,7 @@ void main() {
       clock.t = DateTime(2026, 11, 28, 7, 10);
       await s.reconcile();
       expect(s.isDue(a.id), isTrue);
-      expect(s.balance, welcomeGift);
+      expect(s.balance, startBalance);
     });
 
     test('штраф за неподтверждение может увести баланс в минус', () async {
@@ -163,7 +167,7 @@ void main() {
       await s.addAlarm(hour: 7, minute: 0);
       clock.t = DateTime(2026, 11, 28, 9, 0);
       await s.reconcile();
-      expect(s.balance, welcomeGift - Tariff.hard.dismiss);
+      expect(s.balance, startBalance - Tariff.hard.dismiss);
     });
   });
 
@@ -197,7 +201,7 @@ void main() {
       await s.topUp(500);
       final s2 = AppState(engine: MemoryAlarmEngine(), store: store, clock: clock.call);
       await s2.load();
-      expect(s2.balance, welcomeGift + 500);
+      expect(s2.balance, startBalance + 500);
       expect(s2.alarm(a.id)!.label, 'Зал');
       expect(s2.alarm(a.id)!.days, {1, 3});
       expect(s2.data.onboarded, isTrue);
@@ -238,9 +242,90 @@ void main() {
       expect(s.isMyQr(s.data.qrSecret), isTrue);
       expect(s.isMyQr('https://example.com'), isFalse);
       expect(s.isMyQr(null), isFalse);
+    });
+
+    test('новый код включается только после скана, до этого работает старый', () async {
+      final (s, _, _, _) = await _app();
       final old = s.data.qrSecret;
-      await s.regenerateQr();
+      final fresh = await s.startQrRegeneration();
+      expect(fresh, isNot(old));
+      expect(s.isMyQr(old), isTrue, reason: 'старая распечатка ещё висит');
+      expect(s.isMyQr(fresh), isFalse);
+      await expectLater(s.confirmQrRegeneration(old), throwsA(isA<ActionRefused>()));
+      await s.confirmQrRegeneration(fresh);
+      expect(s.isMyQr(fresh), isTrue);
       expect(s.isMyQr(old), isFalse);
+      expect(s.data.pendingQrSecret, isNull);
+    });
+
+    test('отмена смены кода оставляет старый', () async {
+      final (s, _, _, _) = await _app();
+      final old = s.data.qrSecret;
+      await s.startQrRegeneration();
+      await s.cancelQrRegeneration();
+      expect(s.data.pendingQrSecret, isNull);
+      expect(s.isMyQr(old), isTrue);
+    });
+  });
+
+  group('онбординг через скан распечатки', () {
+    test('чужой код не пускает, свой — пускает; подарка нет', () async {
+      final s = AppState(engine: MemoryAlarmEngine(), store: MemoryStore(), clock: () => DateTime(2026, 11, 27, 22));
+      await s.load();
+      final code = await s.ensureQrSecret();
+      await expectLater(s.finishOnboardingWithScan('чужой'), throwsA(isA<ActionRefused>()));
+      expect(s.data.onboarded, isFalse);
+      await s.finishOnboardingWithScan(code);
+      expect(s.data.onboarded, isTrue);
+      expect(s.balance, 0);
+    });
+
+    test('код онбординга сохраняется до скана (распечатка не устареет после перезапуска)', () async {
+      final store = MemoryStore();
+      final s = AppState(engine: MemoryAlarmEngine(), store: store);
+      await s.load();
+      final code = await s.ensureQrSecret();
+      final s2 = AppState(engine: MemoryAlarmEngine(), store: store);
+      await s2.load();
+      expect(s2.data.qrSecret, code);
+    });
+  });
+
+  group('сначала деньги, потом будильник', () {
+    Future<(AppState, _Clock)> fresh() async {
+      final clock = _Clock(DateTime(2026, 11, 27, 22, 0));
+      final s = AppState(engine: MemoryAlarmEngine(), store: MemoryStore(), clock: clock.call);
+      await s.load();
+      await s.completeOnboarding();
+      return (s, clock);
+    }
+
+    test('без пополнения будильник и проверку звонка не поставить', () async {
+      final (s, _) = await fresh();
+      expect(s.alarmsBlockedReason, isNotNull);
+      await expectLater(s.addAlarm(hour: 7, minute: 0), throwsA(isA<ActionRefused>()));
+      await expectLater(s.testAlarm(), throwsA(isA<ActionRefused>()));
+      expect(s.alarms, isEmpty);
+      await s.topUp(100);
+      expect(s.alarmsBlockedReason, isNull);
+      await s.addAlarm(hour: 7, minute: 0);
+      expect(s.alarms, hasLength(1));
+    });
+
+    test('в долгу новые будильники не включаются, выключать можно', () async {
+      final (s, clock) = await fresh();
+      await s.topUp(100);
+      await s.setTariff(Tariff.hard);
+      final a = await s.addAlarm(hour: 7, minute: 0, days: {6, 7});
+      final b = await s.addAlarm(hour: 9, minute: 0, days: {6, 7});
+      await s.setEnabled(b.id, false);
+      clock.t = DateTime(2026, 11, 28, 7, 40); // не подтвердил подъём → штраф 500 ₽, долг 400 ₽
+      await s.reconcile();
+      expect(s.balance, 100 - Tariff.hard.dismiss);
+      expect(s.alarmsBlockedReason, contains('долг'));
+      await expectLater(s.setEnabled(b.id, true), throwsA(isA<ActionRefused>()));
+      await s.setEnabled(a.id, false);
+      expect(s.alarm(a.id)!.enabled, isFalse);
     });
   });
 

@@ -30,8 +30,5 @@ const missedAfter = Duration(minutes: 30);
 /// Сколько шагов нужно пройти после QR-кода.
 const stepsRequired = 20;
 
-/// Подарок при первом запуске (демо-монеты).
-const welcomeGift = 300;
-
 /// Пакеты пополнения (демо).
 const topUpPacks = [100, 300, 500, 1000];

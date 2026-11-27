@@ -15,7 +15,7 @@ import '../../state/scope.dart';
 import '../format.dart';
 import '../kit.dart';
 import '../receipt.dart';
-import '../scanner/qr_view.dart';
+import '../scanner/qr_scan_box.dart';
 import '../slide_to_pay.dart';
 import '../stamp.dart';
 import '../theme.dart';
@@ -293,45 +293,15 @@ class _RingPageState extends State<_RingPage> with SingleTickerProviderStateMixi
 
 // ───────────────────────── QR ─────────────────────────
 
-class _ScanPage extends StatefulWidget {
+class _ScanPage extends StatelessWidget {
   const _ScanPage({super.key, required this.onBack, required this.onFound});
   final VoidCallback onBack;
   final VoidCallback onFound;
 
   @override
-  State<_ScanPage> createState() => _ScanPageState();
-}
-
-class _ScanPageState extends State<_ScanPage> {
-  bool _done = false;
-  bool _wrong = false;
-  Timer? _wrongTimer;
-
-  @override
-  void dispose() {
-    _wrongTimer?.cancel();
-    super.dispose();
-  }
-
-  void _onCode(String raw) {
-    if (_done) return;
-    final state = AppScope.read(context);
-    if (state.isMyQr(raw)) {
-      _done = true;
-      HapticFeedback.mediumImpact();
-      widget.onFound();
-    } else if (!_wrong) {
-      HapticFeedback.vibrate();
-      setState(() => _wrong = true);
-      _wrongTimer = Timer(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _wrong = false);
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final demo = AppScope.of(context).data.demoMode;
+    final state = AppScope.of(context);
+    final demo = state.data.demoMode;
     return NightBackdrop(
       child: SafeArea(
         child: Padding(
@@ -339,7 +309,7 @@ class _ScanPageState extends State<_ScanPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _StepHeader(step: 1, onBack: widget.onBack),
+              _StepHeader(step: 1, onBack: onBack),
               const SizedBox(height: 22),
               Text('Найди свой\nQR-код', style: T.display(52)),
               const SizedBox(height: 12),
@@ -350,33 +320,13 @@ class _ScanPageState extends State<_ScanPage> {
               const SizedBox(height: 22),
               Expanded(
                 child: Center(
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(30),
-                          child: QrView(onCode: _onCode),
-                        ),
-                        IgnorePointer(child: CustomPaint(painter: _CornersPainter(_wrong ? C.ember : C.brass))),
-                        if (_wrong)
-                          Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 18),
-                              child: Tag('Это не твой код', filled: true),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                  child: QrScanBox(isValid: state.isMyQr, onValid: onFound),
                 ),
               ),
               const SizedBox(height: 16),
               if (demo)
                 Center(
-                  child: GhostButton(label: 'Пропустить (демо-режим)', color: C.brass, onTap: widget.onFound),
+                  child: GhostButton(label: 'Пропустить (демо-режим)', color: C.brass, onTap: onFound),
                 ),
             ],
           ),
@@ -384,40 +334,6 @@ class _ScanPageState extends State<_ScanPage> {
       ),
     );
   }
-}
-
-class _CornersPainter extends CustomPainter {
-  _CornersPainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    const l = 34.0, inset = 18.0;
-    final w = size.width, h = size.height;
-    for (final (x, y, dx, dy) in [
-      (inset, inset, 1.0, 1.0),
-      (w - inset, inset, -1.0, 1.0),
-      (inset, h - inset, 1.0, -1.0),
-      (w - inset, h - inset, -1.0, -1.0),
-    ]) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(x, y + l * dy)
-          ..lineTo(x, y + 8 * dy)
-          ..quadraticBezierTo(x, y, x + 8 * dx, y)
-          ..lineTo(x + l * dx, y),
-        p,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_CornersPainter old) => old.color != color;
 }
 
 class _StepHeader extends StatelessWidget {

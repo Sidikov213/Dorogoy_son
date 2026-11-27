@@ -228,6 +228,23 @@ class AppState extends ChangeNotifier {
 
   AlarmDef? alarm(int id) => _find(id);
 
+  /// Почему сейчас нельзя ставить или включать будильники, или null.
+  /// Штраф списывается с баланса, поэтому без денег на счёте будильник не ставится.
+  String? get alarmsBlockedReason {
+    if (!data.hasToppedUp) {
+      return 'Сначала пополни счёт: штрафы списываются с баланса, без денег будильник не поставить.';
+    }
+    if (balance <= 0) {
+      return 'На счёте ${balance < 0 ? 'долг ${-balance}' : '0'} ₽. Пополни счёт, чтобы ставить будильники.';
+    }
+    return null;
+  }
+
+  void _requireFunds() {
+    final reason = alarmsBlockedReason;
+    if (reason != null) throw ActionRefused(reason);
+  }
+
   /// Почему будильник сейчас нельзя менять, или null.
   String? lockReason(AlarmDef a) {
     if (isDue(a.id)) return 'Будильник звонит. Сначала реши, что с ним делать.';
@@ -241,6 +258,7 @@ class AppState extends ChangeNotifier {
     Set<int> days = const {},
     String label = '',
   }) async {
+    _requireFunds();
     final a = AlarmDef(
       id: data.nextAlarmId,
       hour: hour,
@@ -264,6 +282,7 @@ class AppState extends ChangeNotifier {
     required String label,
   }) async {
     final a = _require(id);
+    _requireFunds();
     final updated = a.copyWith(
       hour: hour,
       minute: minute,
@@ -281,6 +300,7 @@ class AppState extends ChangeNotifier {
     final a = _require(id);
     if (a.enabled == enabled) return;
     if (enabled) {
+      _requireFunds();
       await _replace(
         a.copyWith(enabled: true, nextFireAt: () => nextOccurrence(a.hour, a.minute, a.days, now)),
         schedule: true,
@@ -303,6 +323,7 @@ class AppState extends ChangeNotifier {
 
   /// Разовый будильник через [after] — для проверки, что всё звонит.
   Future<AlarmDef> testAlarm({Duration after = const Duration(seconds: 15)}) async {
+    _requireFunds();
     final at = now.add(after);
     final a = AlarmDef(
       id: data.nextAlarmId,
@@ -388,19 +409,53 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Код для онбординга: создаётся один раз и сохраняется, чтобы распечатка не устарела после перезапуска.
+  Future<String> ensureQrSecret() async {
+    if (data.qrSecret.isEmpty) {
+      data.qrSecret = newQrSecret();
+      await _save();
+    }
+    return data.qrSecret;
+  }
+
+  /// Вход в приложение — только после того, как распечатанный QR отсканирован.
+  Future<void> finishOnboardingWithScan(String raw) async {
+    if (!isMyQr(raw)) throw const ActionRefused('Это не твой код. Отсканируй распечатку из приложения.');
+    await completeOnboarding();
+  }
+
+  /// Без проверки скана: для отладки и тестов. Подарка нет — счёт пополняется отдельно.
   Future<void> completeOnboarding({Tariff tariff = Tariff.soft}) async {
     if (data.onboarded) return;
     if (data.qrSecret.isEmpty) data.qrSecret = newQrSecret();
     data.tariff = tariff;
-    data.ledger.add(LedgerEntry(no: data.nextReceiptNo, at: now, kind: EntryKind.gift, amount: welcomeGift));
     data.onboarded = true;
     await _save();
     notifyListeners();
   }
 
-  /// Новый QR: старый перестаёт работать (например, если сфотографировал его на телефон).
-  Future<void> regenerateQr() async {
-    data.qrSecret = newQrSecret();
+  /// Начать смену кода: новый показывается для печати, старый работает, пока новый не отсканирован.
+  Future<String> startQrRegeneration() async {
+    data.pendingQrSecret ??= newQrSecret();
+    await _save();
+    notifyListeners();
+    return data.pendingQrSecret!;
+  }
+
+  bool isPendingQr(String? raw) => raw != null && data.pendingQrSecret != null && raw.trim() == data.pendingQrSecret;
+
+  /// Новый код отсканирован с распечатки — он становится основным, старый больше не работает.
+  Future<void> confirmQrRegeneration(String raw) async {
+    if (!isPendingQr(raw)) throw const ActionRefused('Это не новый код. Отсканируй свежую распечатку.');
+    data.qrSecret = data.pendingQrSecret!;
+    data.pendingQrSecret = null;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> cancelQrRegeneration() async {
+    if (data.pendingQrSecret == null) return;
+    data.pendingQrSecret = null;
     await _save();
     notifyListeners();
   }

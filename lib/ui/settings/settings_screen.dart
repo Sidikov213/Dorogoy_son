@@ -5,7 +5,9 @@ import '../../state/scope.dart';
 import '../format.dart';
 import '../kit.dart';
 import '../theme.dart';
+import '../../state/app_state.dart';
 import 'qr_card.dart';
+import 'qr_regenerate_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -62,8 +64,12 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: 'Разовый будильник, чтобы проверить звук и экран. Штрафы — как у настоящего.',
                 trailing: const Icon(Icons.alarm_rounded, color: C.brass),
                 onTap: () async {
-                  await state.testAlarm();
-                  if (context.mounted) toast(context, 'Зазвонит через 15 секунд. Можно заблокировать экран.');
+                  try {
+                    await state.testAlarm();
+                    if (context.mounted) toast(context, 'Зазвонит через 15 секунд. Можно заблокировать экран.');
+                  } on ActionRefused catch (e) {
+                    if (context.mounted) toast(context, e.message);
+                  }
                 },
               ),
               _Row(
@@ -105,7 +111,8 @@ class SettingsScreen extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: Text('Сделать новый код?', style: T.serif(28, italic: true, weight: FontWeight.w600)),
         content: Text(
-          'Старый перестанет работать. Это нужно, если код сфотографирован на телефон и сканируется не вставая.',
+          'Нужно, если код сфотографирован на телефон и сканируется не вставая. '
+          'Распечатаешь новый и отсканируешь его — тогда старый перестанет работать.',
           style: T.ui(14, color: C.mist),
         ),
         actions: [
@@ -127,8 +134,7 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
     if (ok == true && context.mounted) {
-      await AppScope.read(context).regenerateQr();
-      if (context.mounted) toast(context, 'Новый код готов. Распечатай его заново.');
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const QrRegenerateScreen()));
     }
   }
 }

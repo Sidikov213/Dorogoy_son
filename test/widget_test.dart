@@ -71,7 +71,7 @@ Future<void> _loadFonts() async {
 
 void main() {
   setUpAll(_loadFonts);
-  testWidgets('онбординг: три экрана, подарок, главный экран', (tester) async {
+  testWidgets('онбординг: без скана распечатки не пускает, потом — «сначала пополни счёт»', (tester) async {
     final (state, _, _) = await _boot(tester);
     expect(find.textContaining('дорого'), findsOneWidget);
     await tester.tap(find.text('Как это работает'));
@@ -79,18 +79,59 @@ void main() {
     expect(find.text('ПРАЙС-ЛИСТ'), findsOneWidget);
     await tester.tap(find.text('Понятно'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Начать'));
+    expect(state.data.qrSecret, isNotEmpty);
+    await tester.tap(find.text('Распечатал — проверить'));
+    await tester.pumpAndSettle();
+    // Шаг скана: дальше без него не пройти (кнопок «Начать» больше нет).
+    expect(find.text('Отсканируй\nраспечатку'), findsOneWidget);
+    expect(state.data.onboarded, isFalse);
+    expect(find.text('Начать'), findsNothing);
+    // Назад к коду и снова вперёд.
+    await tester.tap(find.text('← К коду'));
+    await tester.pumpAndSettle();
+    expect(find.text('Распечатал — проверить'), findsOneWidget);
+    await tester.tap(find.text('Распечатал — проверить'));
+    await tester.pumpAndSettle();
+    // В тестах (debug) есть пропуск вместо камеры.
+    await tester.tap(find.text('Пропустить (только в отладке)'));
     await tester.pumpAndSettle();
     expect(state.data.onboarded, isTrue);
-    expect(state.balance, welcomeGift);
-    expect(find.text('Будильники'), findsOneWidget);
-    expect(find.text('Будильников нет. Сон пока бесплатный.'), findsOneWidget);
+    expect(state.balance, 0, reason: 'подарка больше нет');
+    expect(find.text('Сначала пополни счёт'), findsOneWidget);
+    // «+ Новый» без денег ведёт в «Счёт».
+    await tester.tap(find.text('+ Новый'));
+    await tester.pumpAndSettle();
+    expect(find.text('УРОВЕНЬ БОЛИ'), findsOneWidget);
+    expect(state.alarms, isEmpty);
+    await _teardown(tester, state);
+  });
+
+  testWidgets('после пополнения плашка исчезает и будильник ставится', (tester) async {
+    final (state, engine, _) = await _boot(tester);
+    await state.completeOnboarding();
+    await tester.pumpAndSettle();
+    expect(find.text('Сначала пополни счёт'), findsOneWidget);
+    await tester.tap(find.text('Пополнить счёт'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('100').first);
+    await tester.pumpAndSettle();
+    expect(state.balance, 100);
+    await tester.tap(find.text('Будильники').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Сначала пополни счёт'), findsNothing);
+    await tester.tap(find.text('+ Новый'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Поставить'));
+    await tester.pumpAndSettle();
+    expect(state.alarms, hasLength(1));
+    expect(engine.scheduled, hasLength(1));
     await _teardown(tester, state);
   });
 
   testWidgets('поставить будильник через редактор', (tester) async {
     final (state, engine, _) = await _boot(tester);
     await state.completeOnboarding();
+    await state.topUp(300);
     await tester.pumpAndSettle();
     await tester.tap(find.text('+ Новый'));
     await tester.pumpAndSettle();
@@ -108,6 +149,7 @@ void main() {
   testWidgets('звонок → «Ещё 10 минут» → чек → снова звонок → «Выключить»', (tester) async {
     final (state, engine, clock) = await _boot(tester);
     await state.completeOnboarding();
+    await state.topUp(300);
     final a = await state.addAlarm(hour: 7, minute: 30, days: {1, 2, 3, 4, 5, 6, 7});
     clock.t = DateTime(2026, 11, 28, 7, 30, 1);
     engine.ring(a.id);
@@ -118,7 +160,7 @@ void main() {
     await _slide(tester, 'Ещё 10 минут');
     expect(find.text('кассовый чек сна'), findsOneWidget);
     expect(find.textContaining('Разбужу в 07:40'), findsOneWidget);
-    expect(state.balance, welcomeGift - Tariff.soft.snooze);
+    expect(state.balance, 300 - Tariff.soft.snooze);
     await tester.tap(find.text('Спать дальше'));
     await tester.pumpAndSettle();
     expect(find.text('ДОРОГОЙ СОН ЗВОНИТ'), findsNothing);
@@ -131,7 +173,7 @@ void main() {
     expect(find.textContaining('Уже отложено'), findsOneWidget);
     await _slide(tester, 'Выключить совсем');
     expect(find.text('Будильник выключен.'), findsOneWidget);
-    expect(state.balance, welcomeGift - Tariff.soft.snooze - Tariff.soft.dismiss);
+    expect(state.balance, 300 - Tariff.soft.snooze - Tariff.soft.dismiss);
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
     expect(state.data.ledger.where((e) => e.kind == EntryKind.morning), hasLength(2));
@@ -141,6 +183,7 @@ void main() {
   testWidgets('честный подъём в демо-режиме: QR и шаги → «Доброе утро»', (tester) async {
     final (state, engine, clock) = await _boot(tester);
     await state.completeOnboarding();
+    await state.topUp(300);
     await state.setDemoMode(true);
     final a = await state.addAlarm(hour: 7, minute: 0);
     clock.t = DateTime(2026, 11, 28, 7, 0, 5);
@@ -157,7 +200,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.textContaining('Доброе'), findsOneWidget);
-    expect(state.balance, welcomeGift);
+    expect(state.balance, 300);
     expect(state.data.ledger.last.action, MorningAction.woke);
     await tester.tap(find.text('Начать день'));
     await tester.pumpAndSettle();
@@ -168,6 +211,7 @@ void main() {
   testWidgets('не хватает денег — платные кнопки выключены', (tester) async {
     final (state, engine, clock) = await _boot(tester);
     await state.completeOnboarding();
+    await state.topUp(300);
     await state.setTariff(Tariff.hard);
     final a = await state.addAlarm(hour: 7, minute: 0);
     clock.t = DateTime(2026, 11, 28, 7, 0, 5);
@@ -183,6 +227,7 @@ void main() {
   testWidgets('все вкладки и настройки открываются', (tester) async {
     final (state, _, _) = await _boot(tester);
     await state.completeOnboarding();
+    await state.topUp(300);
     await state.addAlarm(hour: 6, minute: 45, days: {1, 3, 5}, label: 'Зал');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Счёт').last);

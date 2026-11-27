@@ -35,11 +35,12 @@ class HomeScreen extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(child: Kicker('Будильники · ${alarms.length}')),
-                      GhostButton(label: '+ Новый', onTap: () => showAlarmEditor(context)),
+                      GhostButton(label: '+ Новый', onTap: () => _addAlarm(context, onOpenBalance)),
                     ],
                   ),
                   const SizedBox(height: 14),
-                  if (alarms.isEmpty) const _Empty(),
+                  if (alarms.isEmpty)
+                    state.alarmsBlockedReason != null ? _FundsGate(onOpenBalance: onOpenBalance) : const _Empty(),
                 ],
               ),
             ),
@@ -314,6 +315,56 @@ class _Empty extends StatelessWidget {
             Text('и посмотрим, сколько стоит твой сон', style: T.ui(14, color: C.mist)),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Новый будильник — только когда на счёте есть деньги; иначе ведём пополнять.
+void _addAlarm(BuildContext context, VoidCallback onOpenBalance) {
+  final reason = AppScope.read(context).alarmsBlockedReason;
+  if (reason != null) {
+    toast(context, reason);
+    onOpenBalance();
+    return;
+  }
+  showAlarmEditor(context);
+}
+
+/// Пока счёт не пополнен, будильник не поставить: штрафу не с чего списаться.
+class _FundsGate extends StatelessWidget {
+  const _FundsGate({required this.onOpenBalance});
+  final VoidCallback onOpenBalance;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final debt = state.balance < 0;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+      decoration: BoxDecoration(
+        color: C.nightRaised,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: C.brass.withValues(alpha: 0.55), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Kicker('Шаг 1 из 2', dot: C.brass),
+          const SizedBox(height: 12),
+          Text(
+            debt ? 'Сначала закрой долг' : 'Сначала пополни счёт',
+            style: T.serif(34, italic: true, weight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Штрафы за «ещё 10 минут» и «выключить» списываются с баланса. '
+            'Пока на счету нет денег, будильник не поставить.',
+            style: T.ui(15, color: C.mist),
+          ),
+          const SizedBox(height: 18),
+          BigButton(label: 'Пополнить счёт', trailing: '→', background: C.brass, onTap: onOpenBalance),
+        ],
       ),
     );
   }
