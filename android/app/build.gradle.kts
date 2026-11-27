@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "ru.dorogoyson.dorogoy_son"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android собирается под API 37.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
