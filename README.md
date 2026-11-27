@@ -35,7 +35,11 @@ flutter run            # Android-телефон или эмулятор
 flutter test           # 33 теста: логика и сквозные сценарии
 ```
 
-APK собирается в GitHub Actions при каждом пуше (`.github/workflows/build.yml`): анализатор, тесты, `flutter build apk --release`. Готовый файл — в артефакте `dorogoy-son-apk` на странице запуска.
+APK собирается в GitHub Actions при каждом пуше (`.github/workflows/build.yml`): анализатор, тесты, `flutter build apk --release`. Каждая сборка `main` выкладывается в релиз.
+
+**Скачать последнюю сборку на телефон:** https://github.com/Sidikov213/Dorogoy_son/releases/latest/download/dorogoy-son.apk
+
+Android спросит разрешение на установку из браузера — это нормально для APK не из магазина.
 
 На эмуляторе нет камеры и шагов: включи **Настройки → Демо-режим**.
 
