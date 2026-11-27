@@ -2,7 +2,11 @@ name: Сборка APK
 
 on:
   push:
+    paths-ignore:
+      - 'promo/**'
   pull_request:
+    paths-ignore:
+      - 'promo/**'
   workflow_dispatch:
 
 permissions:
@@ -35,15 +39,19 @@ jobs:
       - name: Тесты
         run: flutter test
 
+      # Отдельный APK под каждый тип процессора: ~25 МБ вместо ~70 МБ универсального.
+      # dorogoy-son.apk — arm64 (почти все телефоны с 2017 года), dorogoy-son-armv7.apk — старые 32-битные.
       - name: APK
         run: |
-          flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk dorogoy-son.apk
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dorogoy-son.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dorogoy-son-armv7.apk
+          ls -la dorogoy-son*.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: dorogoy-son-apk
-          path: dorogoy-son.apk
+          path: dorogoy-son*.apk
           retention-days: 30
 
       # Каждая сборка main — новый релиз с APK. Постоянная ссылка на последний:
@@ -54,7 +62,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="build-${{ github.run_number }}"
-          gh release create "$tag" dorogoy-son.apk \
+          gh release create "$tag" dorogoy-son.apk dorogoy-son-armv7.apk \
             --title "Дорогой сон, сборка ${{ github.run_number }}" \
-            --notes "Прототип, монеты ненастоящие. Установка: скачать dorogoy-son.apk на телефон и открыть." \
+            --notes "Прототип, монеты ненастоящие. Установка: скачать dorogoy-son.apk на телефон и открыть. Если телефон пишет, что приложение не поддерживается, — dorogoy-son-armv7.apk (старые 32-битные телефоны)." \
             --target "${{ github.sha }}" --latest
