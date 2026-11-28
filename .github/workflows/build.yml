@@ -4,9 +4,13 @@ on:
   push:
     paths-ignore:
       - 'promo/**'
+      - 'server/**'
+      - '.github/workflows/server.yml'
   pull_request:
     paths-ignore:
       - 'promo/**'
+      - 'server/**'
+      - '.github/workflows/server.yml'
   workflow_dispatch:
 
 permissions:

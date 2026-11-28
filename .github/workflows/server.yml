@@ -1,0 +1,57 @@
+name: Сервер
+
+on:
+  push:
+    paths: ['server/**', '.github/workflows/server.yml']
+  pull_request:
+    paths: ['server/**', '.github/workflows/server.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ds
+          POSTGRES_PASSWORD: ds
+          POSTGRES_DB: ds
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ds" --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Зависимости
+        run: pip install ".[dev]"
+      - name: Тесты на SQLite
+        run: pytest -q
+      - name: Тесты на PostgreSQL
+        env:
+          DS_TEST_DATABASE_URL: postgresql+asyncpg://ds:ds@localhost:5432/ds
+        run: pytest -q
+      - name: Миграции применяются и совпадают с моделями
+        env:
+          DS_DATABASE_URL: postgresql+asyncpg://ds:ds@localhost:5432/ds
+        run: |
+          python - <<'PY'
+          import asyncio
+          from sqlalchemy import text
+          from sqlalchemy.ext.asyncio import create_async_engine
+          async def main():
+              e = create_async_engine("postgresql+asyncpg://ds:ds@localhost:5432/ds")
+              async with e.begin() as c:
+                  await c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
+              await e.dispose()
+          asyncio.run(main())
+          PY
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
