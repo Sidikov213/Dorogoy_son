@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from .admin import routes as admin
 from .api import alarms, auth, me, money
 from .config import Settings, get_settings
 from .db import Database
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None, db: Database | None = None) -> 
 
     for r in (auth.router, me.router, alarms.router, money.router):
         app.include_router(r, prefix="/api/v1")
+    admin.install(app)
     return app
 
 

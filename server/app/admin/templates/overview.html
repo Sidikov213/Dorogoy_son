@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Обзор{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Обзор</h1>
+    <div class="sub">{{ fmt.dt(now) }}</div>
+  </div>
+</div>
+
+<div class="tiles">
+  <a class="tile accent" href="/admin/funds">
+    <div class="label">Перечислить приютам</div>
+    <div class="value">{{ funds.outstanding|rub }}</div>
+    <div class="note">перечислено всего <b>{{ funds.paid_out_total|rub }}</b></div>
+  </a>
+  <a class="tile" href="/admin/users">
+    <div class="label">Пользователи</div>
+    <div class="value">{{ ov.users_total }}</div>
+    <div class="note"><b>+{{ ov.users_new_7d }}</b> за 7 дней · QR у {{ ov.users_onboarded }}</div>
+  </a>
+  <div class="tile">
+    <div class="label">Включено будильников</div>
+    <div class="value">{{ ov.alarms_enabled }}</div>
+    <div class="note">утр за 30 дней <b>{{ ov.mornings_total }}</b></div>
+  </div>
+  <div class="tile">
+    <div class="label">Деньги на счетах</div>
+    <div class="value">{{ ov.on_accounts|rub }}</div>
+    <div class="note">{% if ov.debts %}долги <b class="minus">{{ ov.debts|rub }}</b> у {{ ov.debtors }} чел.{% else %}долгов нет{% endif %}</div>
+  </div>
+</div>
+
+<div class="cols section">
+  <div>
+    <div class="section-title"><h2>{{ month_title(*funds.current) }}</h2><small>по дате записи на сервере</small></div>
+    <div class="tiles two">
+      <div class="tile"><div class="label">Пополнения</div><div class="value">{{ cur.topups|rub }}</div></div>
+      <div class="tile"><div class="label">Штрафы начислены</div><div class="value">{{ cur.fines|rub }}</div><div class="note">оплачено <b>{{ cur.paid|rub }}</b></div></div>
+      <div class="tile"><div class="label">Приютам, 70%</div><div class="value">{{ cur.shelter|rub }}</div><div class="note">после комиссии магазина {{ cur.store|rub }}</div></div>
+      <div class="tile"><div class="label">Сервису, 30%</div><div class="value">{{ cur.service|rub }}</div></div>
+    </div>
+  </div>
+  <div>
+    <div class="section-title"><h2>Утра за 30 дней</h2>{% if ov.woke_share is not none %}<small>встали сами — {{ ov.woke_share }}%</small>{% endif %}</div>
+    <div class="panel">
+      <table>
+        <tbody>
+        {% for key, cls in [("woke", "good"), ("snoozed", "warn"), ("dismissed", "bad"), ("missed", "bad")] %}
+          <tr><td><span class="chip {{ cls }}">{{ action_titles[key] }}</span></td><td class="num">{{ ov.mornings_30d.get(key, 0) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title"><h2>Последние записи журнала</h2></div>
+  <div class="panel">
+    {% if ov.recent %}
+    <div class="scroll"><table>
+      <thead><tr><th class="hide-sm">Когда</th><th>Кто</th><th>Что</th><th class="num">Сумма</th></tr></thead>
+      <tbody>
+      {% for e, u in ov.recent %}
+        <tr>
+          <td class="nowrap muted hide-sm">{{ fmt.dt(e.created_at) }}</td>
+          <td><a class="who" href="/admin/users/{{ u.id }}"><span class="ava">{{ initials(u.name) }}</span><span><b>{{ u.name or "Без имени" }}</b><small class="hide-sm">{% if u.username %}@{{ u.username }}{% endif %}</small><small class="only-sm">{{ fmt.dt(e.created_at) }}</small></span></a></td>
+          <td>{{ entry_chip(e) }}{% if e.source == "server" %} <span class="faint hide-sm">сервер списал сам</span>{% endif %}</td>
+          <td class="num {{ 'plus' if e.delta > 0 else ('minus' if e.delta < 0 else 'muted') }}">{{ e.delta|rub(true) if e.delta else "0 ₽" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="empty"><b>Пока пусто</b>Записи появятся, когда люди начнут пополнять счёт и вставать.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

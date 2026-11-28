@@ -1,9 +1,21 @@
 """Таблицы. Деньги — в копейках, целыми числами. Время — UTC (timezone-aware)."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, TypeDecorator, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    TypeDecorator,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -112,3 +124,38 @@ class Payment(Base):
     idempotency_key: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime())
     confirmed_at: Mapped[datetime | None] = mapped_column(UtcDateTime(), nullable=True)
+
+
+class Fund(Base):
+    """Приют или фонд, куда уходит доля штрафов. Заводится в админке после договора с фондом."""
+
+    __tablename__ = "funds"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    inn: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    details: Mapped[str] = mapped_column(Text, default="")  # реквизиты для платёжки
+    url: Mapped[str] = mapped_column(String(300), default="")
+    note: Mapped[str] = mapped_column(Text, default="")  # договор, контакт, что обещали
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime())
+
+
+class FundPayout(Base):
+    """Перечисление фонду за месяц — запись о банковском платеже, который сделан вручную.
+    Не удаляется: ошибочную запись отменяют (cancelled_at), история остаётся."""
+
+    __tablename__ = "fund_payouts"
+    __table_args__ = (Index("ix_fund_payouts_period", "year", "month"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    fund_id: Mapped[str] = mapped_column(ForeignKey("funds.id", ondelete="RESTRICT"), index=True)
+    year: Mapped[int] = mapped_column(Integer)  # за какой месяц
+    month: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int] = mapped_column(BigInteger)  # копейки
+    paid_on: Mapped[date] = mapped_column(Date)  # дата платёжки
+    reference: Mapped[str] = mapped_column(String(64), default="")  # номер платёжного поручения
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    cancelled_at: Mapped[datetime | None] = mapped_column(UtcDateTime(), nullable=True)

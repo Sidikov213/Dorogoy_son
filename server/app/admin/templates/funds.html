@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Фонды{% endblock %}
+{% from "_macros.html" import field %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Фонды и перечисления</h1>
+    <div class="sub">Сколько должны приютам по месяцам и что уже перечислено</div>
+  </div>
+  <a class="btn btn-ghost btn-sm" href="/admin/funds/report.csv">Скачать отчёт CSV</a>
+</div>
+
+<div class="hero">
+  <div>
+    <div class="label">Осталось перечислить приютам</div>
+    <div class="value">{{ report.outstanding|rub }}</div>
+    <div class="note">{% if report.due > 0 %}за прошлые месяцы — <b>{{ report.due|rub }}</b>, пора перечислить{% else %}прошлые месяцы закрыты, текущий ещё идёт{% endif %}</div>
+    <div class="note">начислено приютам <b>{{ report.shelter_total|rub }}</b> · перечислено <b>{{ report.paid_out_total|rub }}</b></div>
+  </div>
+  {% if funds %}<a class="btn btn-primary" href="#payout">Записать перечисление</a>{% endif %}
+</div>
+
+<div class="section">
+  <div class="section-title"><h2>По месяцам</h2><small>70% от оплаченных штрафов после 15% комиссии магазина</small></div>
+  <div class="panel"><div class="scroll"><table>
+    <thead><tr>
+      <th>Месяц</th><th class="num hide-sm">Начислено</th><th class="num hide-sm">Оплачено</th><th class="num hide-sm">Магазину</th>
+      <th class="num">Приютам</th><th class="num hide-sm">Сервису</th><th class="num hide-sm">Перечислено</th><th class="num">Осталось</th><th class="hide-sm"></th>
+    </tr></thead>
+    <tbody>
+    {% for m in report.months %}
+      <tr class="{{ 'current' if m.period == report.current else '' }}">
+        <td class="nowrap">{{ month_title(m.year, m.month) }}</td>
+        <td class="num muted hide-sm">{{ m.fines|rub }}</td>
+        <td class="num hide-sm">{{ m.paid|rub }}</td>
+        <td class="num muted hide-sm">{{ m.store|rub }}</td>
+        <td class="num"><b>{{ m.shelter|rub }}</b></td>
+        <td class="num muted hide-sm">{{ m.service|rub }}</td>
+        <td class="num hide-sm">{{ m.paid_out|rub }}</td>
+        <td class="num">{% if m.remaining > 0 %}{% if m.period != report.current and funds %}<a class="chip warn" href="/admin/funds?pay={{ '%04d-%02d'|format(m.year, m.month) }}#payout" title="Перечислить">{{ m.remaining|rub }}</a>{% else %}<span class="chip warn">{{ m.remaining|rub }}</span>{% endif %}{% elif m.remaining < 0 %}<span class="chip plain">сверх {{ (-m.remaining)|rub }}</span>{% elif m.shelter %}<span class="chip good">закрыт</span>{% else %}<span class="faint">—</span>{% endif %}</td>
+        <td class="num hide-sm">{% if m.remaining > 0 and m.period != report.current and funds %}<a class="btn btn-ghost btn-sm" href="/admin/funds?pay={{ '%04d-%02d'|format(m.year, m.month) }}#payout">Перечислить</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div></div>
+</div>
+
+<div class="cols section">
+  <div>
+    <div class="section-title" id="payout"><h2>Записать перечисление</h2><small>после платежа с расчётного счёта</small></div>
+    <div class="panel"><div class="panel-body">
+      {% if funds %}
+      <form method="post" action="/admin/payouts">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="form-grid">
+          <label class="field{% if payout_errors.get('fund_id') %} err{% endif %}">
+            <span>Фонд</span>
+            <select name="fund_id">
+              {% for f, _ in funds %}<option value="{{ f.id }}"{% if f.id == payout.fund_id %} selected{% endif %}>{{ f.name }}{% if not f.active %} (не действует){% endif %}</option>{% endfor %}
+            </select>
+            {% if payout_errors.get('fund_id') %}<span class="err-text">{{ payout_errors['fund_id'] }}</span>{% endif %}
+          </label>
+          <label class="field{% if payout_errors.get('period') %} err{% endif %}">
+            <span>За месяц</span>
+            <select name="period">
+              {% for m in report.months %}{% set p = '%04d-%02d'|format(m.year, m.month) %}<option value="{{ p }}"{% if p == payout.period %} selected{% endif %}>{{ month_title(m.year, m.month) }}{% if m.remaining > 0 %} — осталось {{ m.remaining|rub }}{% endif %}</option>{% endfor %}
+            </select>
+            {% if payout_errors.get('period') %}<span class="err-text">{{ payout_errors['period'] }}</span>{% endif %}
+          </label>
+          {{ field("amount", "Сумма, ₽", payout_errors, payout.amount, attrs='inputmode="decimal" placeholder="29 750,50" required') }}
+          {{ field("paid_on", "Дата платёжки", payout_errors, payout.paid_on, type="date", attrs='required') }}
+          {{ field("reference", "Номер платёжного поручения", payout_errors, payout.reference, hint="из банка", attrs='maxlength="64"') }}
+          {{ field("note", "Комментарий", payout_errors, payout.note, attrs='maxlength="500"') }}
+        </div>
+        <div class="actions"><button class="btn btn-primary" type="submit">Записать</button></div>
+      </form>
+      {% else %}
+      <div class="empty"><b>Сначала добавь фонд</b>Перечисления записываются на конкретный фонд.</div>
+      {% endif %}
+    </div></div>
+  </div>
+  <div>
+    <div class="section-title"><h2>Как перечислять</h2></div>
+    <div class="panel"><div class="panel-body">
+      <ol class="steps">
+        <li><span><b>Договор пожертвования с фондом.</b> Фонд присылает реквизиты и разрешает писать своё название в приложении.</span></li>
+        <li><span><b>Раз в месяц — платёж с расчётного счёта</b> на сумму «Осталось» за прошлый месяц. Назначение: «Пожертвование на уставную деятельность, без НДС».</span></li>
+        <li><span><b>Запиши его здесь</b> с номером платёжки. Месяц закроется.</span></li>
+        <li><span><b>Попроси у фонда письмо о получении</b> и сохрани его с выпиской.</span></li>
+      </ol>
+    </div></div>
+  </div>
+</div>
+
+<div class="section" id="payouts">
+  <div class="section-title"><h2>История перечислений</h2></div>
+  <div class="panel">
+    {% if payouts %}
+    <div class="scroll"><table>
+      <thead><tr><th>Дата</th><th class="hide-sm">Фонд</th><th class="hide-sm">За месяц</th><th class="num">Сумма</th><th class="hide-sm">Платёжка</th><th class="hide-sm">Комментарий</th><th></th></tr></thead>
+      <tbody>
+      {% for p, f in payouts %}
+        <tr class="{{ 'strike' if p.cancelled_at else '' }}">
+          <td class="nowrap">{{ fmt.day(p.paid_on) }}<small class="only-sm faint">за {{ month_title(p.year, p.month)|lower }}</small></td>
+          <td class="hide-sm">{{ f.name }}</td>
+          <td class="nowrap hide-sm">{{ month_title(p.year, p.month) }}</td>
+          <td class="num"><span class="amt">{{ p.amount|rub }}</span></td>
+          <td class="mono hide-sm">{{ p.reference or "—" }}</td>
+          <td class="muted hide-sm">{{ p.note or "" }}</td>
+          <td class="num">
+            {% if p.cancelled_at %}<span class="chip plain">отменено {{ fmt.dt(p.cancelled_at) }}</span>
+            {% else %}
+            <details class="confirm">
+              <summary class="btn btn-ghost btn-sm">Отменить</summary>
+              <form method="post" action="/admin/payouts/{{ p.id }}/cancel">
+                <input type="hidden" name="csrf" value="{{ csrf }}">
+                <button class="btn btn-danger btn-sm" type="submit">Да, запись ошибочная</button>
+              </form>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+    <div class="empty"><b>Перечислений пока не было</b>Первое запишешь после платежа фонду.</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="section" id="funds">
+  <div class="section-title"><h2>Фонды</h2></div>
+  <div class="panel">
+    {% if funds %}
+    <div class="scroll"><table>
+      <thead><tr><th>Фонд</th><th class="hide-sm">ИНН</th><th class="hide-sm">Состояние</th><th class="num">Перечислено</th><th></th></tr></thead>
+      <tbody>
+      {% for f, total in funds %}
+        <tr>
+          <td><b>{{ f.name }}</b>{% if f.url %}<br><a class="muted" href="{{ f.url }}" rel="noopener noreferrer" target="_blank">{{ f.url|replace("https://", "")|replace("http://", "") }}</a>{% endif %}</td>
+          <td class="mono hide-sm">{{ f.inn or "—" }}</td>
+          <td class="hide-sm">{% if f.active %}<span class="chip good">получает деньги</span>{% else %}<span class="chip plain">не действует</span>{% endif %}</td>
+          <td class="num">{{ total|rub }}</td>
+          <td class="num"><a class="btn btn-ghost btn-sm" href="/admin/funds/{{ f.id }}">Изменить</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% endif %}
+    <details class="disclose"{% if not funds or fund_errors %} open{% endif %}>
+      <summary class="panel-head" style="border-bottom:0{% if funds %};border-top:1px solid var(--line){% endif %}"><h2>+ Добавить фонд</h2></summary>
+      <div class="panel-body" style="border-top:1px solid var(--line)">
+        <form method="post" action="/admin/funds">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          {% include "_fund_fields.html" %}
+          <div class="actions"><button class="btn btn-primary" type="submit">Добавить фонд</button></div>
+        </form>
+      </div>
+    </details>
+  </div>
+</div>
+{% endblock %}

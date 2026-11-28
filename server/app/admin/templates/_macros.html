@@ -1,0 +1,15 @@
+{% macro field(name, label, errors, value="", type="text", hint="", attrs="") -%}
+<label class="field{% if errors.get(name) %} err{% endif %}">
+  <span>{{ label }}{% if hint %} <i>{{ hint }}</i>{% endif %}</span>
+  <input name="{{ name }}" type="{{ type }}" value="{{ value }}" {{ attrs|safe }}>
+  {% if errors.get(name) %}<span class="err-text">{{ errors[name] }}</span>{% endif %}
+</label>
+{%- endmacro %}
+
+{% macro area(name, label, errors, value="", hint="", rows=3) -%}
+<label class="field wide{% if errors.get(name) %} err{% endif %}">
+  <span>{{ label }}{% if hint %} <i>{{ hint }}</i>{% endif %}</span>
+  <textarea name="{{ name }}" rows="{{ rows }}">{{ value }}</textarea>
+  {% if errors.get(name) %}<span class="err-text">{{ errors[name] }}</span>{% endif %}
+</label>
+{%- endmacro %}

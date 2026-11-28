@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     env: str = "dev"  # dev | prod
     database_url: str = "sqlite+aiosqlite:///./dorogoy_son.db"
-    jwt_secret: str = "dev-secret-change-me"
+    jwt_secret: str = "dev-secret-change-me-dev-secret-change-me"
     jwt_ttl_days: int = 30
     telegram_bot_token: str = ""  # для проверки подписи Telegram Login
     telegram_auth_max_age_s: int = 86400
@@ -22,10 +22,20 @@ class Settings(BaseSettings):
     clock_skew_seconds: int = 120
     jobs_interval_seconds: int = 60
     run_jobs: bool = True
+    # Админка /admin. Пустой пароль — админка выключена (404).
+    admin_login: str = "admin"
+    admin_password: str = ""
+    admin_session_hours: int = 12
+    # Месяцы в отчётах для фондов и налоговой — по этому поясу.
+    report_timezone: str = "Europe/Moscow"
 
     @property
     def is_dev(self) -> bool:
         return self.env == "dev"
+
+    @property
+    def admin_enabled(self) -> bool:
+        return bool(self.admin_password)
 
     def check_for_prod(self) -> None:
         """В проде не стартуем с секретами по умолчанию: ими можно подделать вход или пополнение."""
@@ -40,6 +50,8 @@ class Settings(BaseSettings):
             problems.append("DS_TELEGRAM_BOT_TOKEN")
         if self.database_url.startswith("sqlite"):
             problems.append("DS_DATABASE_URL (в проде — PostgreSQL)")
+        if self.admin_password and (len(self.admin_password) < 12 or self.admin_password.startswith("dev-")):
+            problems.append("DS_ADMIN_PASSWORD (≥ 12 символов или пусто, чтобы выключить админку)")
         if problems:
             raise RuntimeError("Не настроено для prod: " + ", ".join(problems))
 

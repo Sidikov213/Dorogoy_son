@@ -1,0 +1,9 @@
+{% from "_macros.html" import field, area %}
+<div class="form-grid">
+  {{ field("name", "Название", fund_errors, fund_form.name, hint="как в уставе", attrs='required maxlength="200" placeholder="Благотворительный фонд помощи животным «…»"') }}
+  {{ field("inn", "ИНН", fund_errors, fund_form.inn, hint="10 цифр", attrs='inputmode="numeric" maxlength="14"') }}
+  {{ field("url", "Сайт", fund_errors, fund_form.url, attrs='inputmode="url" placeholder="https://"') }}
+  {{ area("details", "Реквизиты для платёжки", fund_errors, fund_form.details, hint="банк, БИК, расчётный счёт, назначение", rows=4) }}
+  {{ area("note", "Заметки", fund_errors, fund_form.note, hint="договор, контакт, что обещали", rows=3) }}
+  <label class="check wide"><input type="checkbox" name="active" value="1"{% if fund_form.active %} checked{% endif %}> Получает деньги сейчас</label>
+</div>

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Пользователи{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Пользователи</h1>
+    <div class="sub">{% if q %}Найдено {{ rows|length }}{% else %}Новые сверху{% endif %}{% if rows|length >= limit %} · показаны первые {{ limit }}{% endif %}</div>
+  </div>
+  <form class="search" method="get" action="/admin/users" role="search">
+    <input name="q" value="{{ q }}" placeholder="Имя, @username или Telegram ID" aria-label="Поиск">
+    <button class="btn btn-ghost" type="submit">Найти</button>
+  </form>
+</div>
+<div class="panel">
+  {% if rows %}
+  <div class="scroll"><table>
+    <thead><tr><th>Кто</th><th class="hide-sm">Telegram ID</th><th class="num">Баланс</th><th class="num hide-sm">Будильники</th><th class="hide-sm">Тариф</th><th>QR</th><th class="hide-sm">С нами с</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a class="who" href="/admin/users/{{ r.user.id }}"><span class="ava">{{ initials(r.user.name) }}</span><span><b>{{ r.user.name or "Без имени" }}</b>{% if r.user.username %}<small>@{{ r.user.username }}</small>{% endif %}</span></a></td>
+        <td class="mono hide-sm">{{ r.user.telegram_id }}</td>
+        <td class="num {{ 'minus' if r.balance < 0 else '' }}">{{ r.balance|rub }}</td>
+        <td class="num hide-sm">{{ r.alarms_enabled }}</td>
+        <td class="hide-sm">{{ tariff(r.user.tariff) }}</td>
+        <td>{% if r.user.onboarded_at %}<span class="chip good">есть</span>{% else %}<span class="chip warn">не сканировал</span>{% endif %}</td>
+        <td class="nowrap muted hide-sm">{{ fmt.dt(r.user.created_at) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="empty">{% if q %}<b>Никого не нашли</b>Попробуй часть имени или Telegram ID.{% else %}<b>Пока никого</b>Люди появятся после первого входа через Telegram.{% endif %}</div>
+  {% endif %}
+</div>
+{% endblock %}

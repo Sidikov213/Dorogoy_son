@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Ошибка{% endblock %}
+{% block body %}
+<main style="min-height:100vh;display:grid;place-items:center;padding:24px 16px">
+  <div class="panel" style="max-width:420px;width:100%"><div class="panel-body" style="padding:26px 24px">
+    <h1 style="font-size:21px">{{ title }}</h1>
+    <p class="sub" style="margin:10px 0 18px">{{ message }}</p>
+    <a class="btn btn-primary" href="{{ back }}">Вернуться</a>
+  </div></div>
+</main>
+{% endblock %}

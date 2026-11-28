@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Платежи{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>Платежи</h1>
+    <div class="sub">Пополнения счёта{% if rows|length >= limit %} · последние {{ limit }}{% endif %}</div>
+  </div>
+  <nav class="filters" aria-label="Статус">
+    {% for key, title in [("", "Все"), ("pending", "Ждут оплаты"), ("succeeded", "Оплачены"), ("canceled", "Отменены")] %}
+    <a href="/admin/payments{{ '?status=' ~ key if key else '' }}"{% if status == key %} aria-current="true"{% endif %}>{{ title }}</a>
+    {% endfor %}
+  </nav>
+</div>
+<div class="panel">
+  {% if rows %}
+  <div class="scroll"><table>
+    <thead><tr><th class="hide-sm">Создан</th><th>Кто</th><th class="num">Сумма</th><th>Статус</th><th class="hide-sm">Подтверждён</th><th class="hide-sm">Платёжка</th></tr></thead>
+    <tbody>
+    {% for p, u in rows %}
+      <tr>
+        <td class="nowrap muted hide-sm">{{ fmt.dt(p.created_at) }}</td>
+        <td><a class="who" href="/admin/users/{{ u.id }}"><span class="ava">{{ initials(u.name) }}</span><span><b>{{ u.name or "Без имени" }}</b><small class="hide-sm">{% if u.username %}@{{ u.username }}{% endif %}</small><small class="only-sm">{{ fmt.dt(p.created_at) }}</small></span></a></td>
+        <td class="num">{{ p.amount|rub }}</td>
+        <td>{{ payment_chip(p.status) }}</td>
+        <td class="nowrap muted hide-sm">{{ fmt.dt(p.confirmed_at) }}</td>
+        <td class="mono hide-sm">{{ p.provider }} · {{ p.provider_payment_id or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="empty"><b>Платежей нет</b>{% if status %}С таким статусом — ни одного.{% endif %}</div>
+  {% endif %}
+</div>
+{% endblock %}

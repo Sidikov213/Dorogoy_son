@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}{{ card.user.name or "Пользователь" }}{% endblock %}
+{% block content %}
+{% set u = card.user %}
+<div class="head">
+  <div class="who"><span class="ava" style="width:44px;height:44px;font-size:15px">{{ initials(u.name) }}</span><span><h1>{{ u.name or "Без имени" }}</h1><div class="sub" style="margin-top:3px">{% if u.username %}@{{ u.username }} · {% endif %}Telegram {{ u.telegram_id }}</div></span></div>
+  <a class="btn btn-ghost btn-sm" href="/admin/users">← Все</a>
+</div>
+
+<div class="tiles">
+  <div class="tile{{ ' accent' if card.balance > 0 else '' }}"><div class="label">Баланс</div><div class="value{{ ' minus' if card.balance < 0 else '' }}">{{ card.balance|rub }}</div>{% if card.balance < 0 %}<div class="note">долг: «не подтвердил» без денег на счёте</div>{% endif %}</div>
+  <div class="tile"><div class="label">Пополнил всего</div><div class="value">{{ card.topped_up|rub }}</div></div>
+  <div class="tile"><div class="label">Штрафов всего</div><div class="value">{{ card.fined|rub }}</div></div>
+  <div class="tile"><div class="label">Тариф</div><div class="value">{{ tariff(u.tariff) }}</div>{% if u.pending_tariff %}<div class="note">с {{ fmt.dt(u.pending_tariff_from) }} — <b>{{ tariff(u.pending_tariff) }}</b></div>{% endif %}</div>
+</div>
+
+<div class="cols section">
+  <div>
+    <div class="section-title"><h2>Будильники</h2><small>{{ card.alarms|length }}</small></div>
+    <div class="panel">
+      {% if card.alarms %}
+      <div class="scroll"><table>
+        <thead><tr><th>Время</th><th>Дни</th><th class="hide-sm">Подпись</th><th>Состояние</th><th class="hide-sm">Следующий звонок</th></tr></thead>
+        <tbody>
+        {% for a in card.alarms %}
+          <tr>
+            <td class="num" style="text-align:left"><b>{{ '%02d:%02d'|format(a.hour, a.minute) }}</b></td>
+            <td class="nowrap">{{ days(a.days_mask) }}</td>
+            <td class="muted hide-sm">{{ a.label or "—" }}</td>
+            <td>{% if not a.enabled %}<span class="chip plain">выключен</span>{% elif a.session_started_at %}<span class="chip warn">отложен ×{{ a.snooze_count }}</span>{% elif a.next_fire_at and a.next_fire_at <= now %}<span class="chip bad">звонит</span>{% else %}<span class="chip good">включён</span>{% endif %}</td>
+            <td class="nowrap muted hide-sm">{{ fmt.dt(a.next_fire_at) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}<div class="empty">Будильников нет</div>{% endif %}
+    </div>
+  </div>
+  <div>
+    <div class="section-title"><h2>Профиль</h2></div>
+    <div class="panel"><div class="panel-body">
+      <dl class="kv">
+        <dt>Часовой пояс</dt><dd>{{ u.timezone }}</dd>
+        <dt>QR-код</dt><dd>{% if u.onboarded_at %}отсканирован {{ fmt.dt(u.onboarded_at) }}{% else %}не отсканирован{% endif %}{% if u.pending_qr_secret %} · ждёт скан нового{% endif %}</dd>
+        <dt>Зарегистрирован</dt><dd>{{ fmt.dt(u.created_at) }}</dd>
+        <dt>ID</dt><dd class="mono">{{ u.id }}</dd>
+      </dl>
+    </div></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title"><h2>Журнал</h2><small>{% if card.ledger|length >= 100 %}последние 100{% else %}{{ card.ledger|length }} записей{% endif %}</small></div>
+  <div class="panel">
+    {% if card.ledger %}
+    <div class="scroll"><table>
+      <thead><tr><th class="hide-sm">№</th><th>Записано</th><th>Что</th><th class="hide-sm">Звонок</th><th class="hide-sm">Тариф</th><th class="num">Сумма</th><th class="num hide-sm">Приюту</th></tr></thead>
+      <tbody>
+      {% for e in card.ledger %}
+        <tr>
+          <td class="mono hide-sm">{{ e.no }}</td>
+          <td class="nowrap muted">{{ fmt.dt(e.created_at) }}{% if e.occurred_at and (e.created_at - e.occurred_at).total_seconds() > 300 %}<br><small class="faint">случилось {{ fmt.dt(e.occurred_at) }}</small>{% endif %}</td>
+          <td>{{ entry_chip(e) }}{% if e.source == "server" %} <span class="faint hide-sm">сервер</span>{% endif %}</td>
+          <td class="nowrap muted hide-sm">{{ fmt.dt(e.fire_at) if e.fire_at else "—" }}</td>
+          <td class="muted hide-sm">{{ tariff(e.tariff) if e.tariff else "—" }}</td>
+          <td class="num {{ 'plus' if e.delta > 0 else ('minus' if e.delta < 0 else 'muted') }}">{{ e.delta|rub(true) }}</td>
+          <td class="num muted hide-sm">{{ split(-e.delta).shelter|rub if e.delta < 0 else "—" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="empty">Записей нет</div>{% endif %}
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title"><h2>Платежи</h2></div>
+  <div class="panel">
+    {% if card.payments %}
+    <div class="scroll"><table>
+      <thead><tr><th>Создан</th><th class="num">Сумма</th><th>Статус</th><th class="hide-sm">Платёжка</th></tr></thead>
+      <tbody>
+      {% for p in card.payments %}
+        <tr><td class="nowrap muted">{{ fmt.dt(p.created_at) }}</td><td class="num">{{ p.amount|rub }}</td><td>{{ payment_chip(p.status) }}</td><td class="mono hide-sm">{{ p.provider }} · {{ p.provider_payment_id or "—" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="empty">Платежей нет</div>{% endif %}
+  </div>
+</div>
+{% endblock %}
