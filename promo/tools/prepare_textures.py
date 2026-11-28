@@ -1,11 +1,11 @@
 """Готовит текстуры для видео из снимков экранов (public/tex/*.png, их делает capture.cjs):
-qr-card.png, receipt.png, summary-page.png, icon.png и layout.json (строки чека, кнопки, блоки «Итогов»).
+qr-card.png, receipt.png, summary-page.png, icon.png (копия design/icon/icon-1024.png) и layout.json (строки чека, кнопки, блоки «Итогов»).
 Запуск: python3 tools/prepare_textures.py  (из папки promo)."""
 import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 TEX = ROOT / 'public' / 'tex'
@@ -92,29 +92,9 @@ def main():
     }
     (TEX / 'layout.json').write_text(json.dumps(lay, indent=1))
     (ROOT / 'src' / 'layout.json').write_text(json.dumps(lay, indent=1))
-    make_icon(1024).save(TEX / 'icon.png')
+    # Иконка — общий мастер-файл приложения (design/icon/make_icons.py)
+    (TEX / 'icon.png').write_bytes((ROOT.parent / 'design' / 'icon' / 'icon-1024.png').read_bytes())
     print('ok', {k: (v if k != 'receipt' else len(v['bands'])) for k, v in lay.items()})
-
-
-def make_icon(size):
-    """Иконка приложения: полумесяц-монета с ₽ (как в Android-сборке)."""
-    S = size * 4
-    img = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=int(S * 0.23), fill=(13, 12, 16, 255))
-    glow = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-    r, cx, cy = S * 0.30, S * 0.5, S * 0.47
-    ImageDraw.Draw(glow).ellipse([cx - r * 1.25, cy - r * 1.25, cx + r * 1.25, cy + r * 1.25], fill=(201, 163, 106, 70))
-    img = Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(S * 0.06)))
-    moon = Image.new('L', (S, S), 0)
-    mm = ImageDraw.Draw(moon)
-    mm.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
-    off = r * 0.42
-    mm.ellipse([cx - r + off, cy - r - off * 0.55, cx + r + off, cy + r - off * 0.55], fill=0)
-    img.paste(Image.new('RGBA', (S, S), (233, 200, 140, 255)), (0, 0), moon)
-    font = ImageFont.truetype(str(ROOT / 'public' / 'fonts' / 'CormorantGaramond-SemiBoldItalic.ttf'), int(S * 0.40))
-    ImageDraw.Draw(img).text((cx + r * 0.38, cy + r * 0.08), '₽', font=font, fill=(255, 90, 44, 255), anchor='mm')
-    return img.resize((size, size), Image.LANCZOS)
 
 
 if __name__ == '__main__':
